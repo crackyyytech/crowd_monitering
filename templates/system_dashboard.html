@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>System Dashboard - Crowd Monitoring</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="header-top">
+                <div>
+                    <h1>⚙️ System Dashboard</h1>
+                    <p>Performance Monitoring & System Health</p>
+                </div>
+                <div class="header-status">
+                    <span class="status-pill" id="wsStatus">● Connecting</span>
+                    <span class="status-pill" id="healthStatus">✓ Healthy</span>
+                </div>
+            </div>
+            <div class="header-buttons">
+                <a href="/" class="btn btn-secondary">← Main Dashboard</a>
+                <a href="/analytics" class="btn btn-analytics">📊 Analytics</a>
+                <a href="/multi_camera" class="btn btn-multicam">📷 Multi-Camera</a>
+                <a href="/health" target="_blank" class="btn btn-secondary">🩺 Health API</a>
+                <button onclick="toggleDarkMode()" class="dark-mode-btn" id="darkModeBtn">🌙 Dark</button>
+            </div>
+        </header>
+
+        <div class="system-grid">
+            <!-- System Resources -->
+            <div class="card">
+                <h2>💻 System Resources</h2>
+                <div class="metric-row">
+                    <div class="metric-item">
+                        <div class="metric-label">CPU Usage</div>
+                        <div class="metric-value" id="cpuUsage">—</div>
+                        <div class="progress-bar"><div class="progress-fill" id="cpuProgress"></div></div>
+                    </div>
+                    <div class="metric-item">
+                        <div class="metric-label">Memory Usage</div>
+                        <div class="metric-value" id="memoryUsage">—</div>
+                        <div class="progress-bar"><div class="progress-fill" id="memoryProgress"></div></div>
+                    </div>
+                    <div class="metric-item">
+                        <div class="metric-label">Disk Usage</div>
+                        <div class="metric-value" id="diskUsage">—</div>
+                        <div class="progress-bar"><div class="progress-fill" id="diskProgress"></div></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- App Metrics -->
+            <div class="card">
+                <h2>🔧 Application Metrics</h2>
+                <div class="info-grid">
+                    <div class="info-item"><span class="info-label">FPS:</span><span class="info-value" id="fps">—</span></div>
+                    <div class="info-item"><span class="info-label">Uptime:</span><span class="info-value" id="uptime">—</span></div>
+                    <div class="info-item"><span class="info-label">Process CPU:</span><span class="info-value" id="processCpu">—</span></div>
+                    <div class="info-item"><span class="info-label">Process Mem:</span><span class="info-value" id="processMemory">—</span></div>
+                    <div class="info-item"><span class="info-label">Threads:</span><span class="info-value" id="threads">—</span></div>
+                    <div class="info-item"><span class="info-label">Status:</span><span class="info-value" id="procStatus">—</span></div>
+                </div>
+            </div>
+
+            <!-- Metrics History Chart -->
+            <div class="card">
+                <h2>📈 Resource History</h2>
+                <canvas id="metricsChart" style="max-height:200px;"></canvas>
+            </div>
+
+            <!-- Recording Controls -->
+            <div class="card">
+                <h2>🎥 Video Recording</h2>
+                <div class="recording-controls">
+                    <button onclick="startRecording()" class="btn btn-success" id="startRecBtn">⏺️ Start</button>
+                    <button onclick="stopRecording()" class="btn btn-danger" id="stopRecBtn" disabled>⏹️ Stop</button>
+                    <div class="recording-status">
+                        <span class="status-dot" id="statusDot"></span>
+                        <span id="statusText">Not Recording</span>
+                        <span id="recDuration" style="margin-left:.5rem;color:#64748b;font-size:.8rem;"></span>
+                    </div>
+                </div>
+                <div id="recordingsList"></div>
+            </div>
+
+            <!-- Notifications -->
+            <div class="card">
+                <h2>🔔 Notifications <span class="badge" id="notifBadge" style="display:none;">0</span></h2>
+                <div style="display:flex;gap:.5rem;margin-bottom:.75rem;">
+                    <button onclick="markAllRead()" class="btn btn-sm btn-secondary">Mark All Read</button>
+                    <button onclick="clearNotifications()" class="btn btn-sm btn-secondary">Clear All</button>
+                </div>
+                <div id="notificationsList" class="notifications-list"></div>
+            </div>
+
+            <!-- Search & Filter -->
+            <div class="card">
+                <h2>🔍 Search Records</h2>
+                <div class="search-form">
+                    <div class="form-row"><label>Start Date:</label><input type="datetime-local" id="startDate"></div>
+                    <div class="form-row"><label>End Date:</label><input type="datetime-local" id="endDate"></div>
+                    <div class="form-row"><label>Min Count:</label><input type="number" id="minCount" min="0"></div>
+                    <div class="form-row"><label>Max Count:</label><input type="number" id="maxCount" min="0"></div>
+                    <div class="form-row">
+                        <label>Density:</label>
+                        <select id="densityFilter" multiple>
+                            <option value="Low">Low</option>
+                            <option value="Medium">Medium</option>
+                            <option value="High">High</option>
+                            <option value="Danger">Danger</option>
+                        </select>
+                    </div>
+                    <div class="form-row"><label>Sort By:</label>
+                        <select id="sortBy">
+                            <option value="timestamp">Timestamp</option>
+                            <option value="count">Count</option>
+                        </select>
+                    </div>
+                    <div class="form-row"><label>Limit:</label><input type="number" id="searchLimit" value="100" min="1" max="2000"></div>
+                    <button onclick="searchRecords()" class="btn btn-primary">Search</button>
+                </div>
+                <div id="searchResults"></div>
+            </div>
+
+            <!-- Camera Management -->
+            <div class="card">
+                <h2>📹 Camera Management</h2>
+                <div class="camera-controls">
+                    <button onclick="detectCameras()" class="btn btn-primary">🔍 Detect</button>
+                    <button onclick="showAddCameraModal()" class="btn btn-success">➕ Add Camera</button>
+                </div>
+                <div id="systemInfo" class="system-info"></div>
+                <h3>Available Cameras</h3>
+                <div id="cameraList" class="camera-list"></div>
+                <h3>Configured Cameras</h3>
+                <div id="configuredCameras" class="camera-list"></div>
+            </div>
+
+            <!-- Alert Stats -->
+            <div class="card">
+                <h2>🚨 Alert Statistics</h2>
+                <div class="info-grid" id="alertStatsGrid">
+                    <div class="info-item"><span class="info-label">Total Alerts:</span><span class="info-value" id="alertTotal">—</span></div>
+                    <div class="info-item"><span class="info-label">Unacknowledged:</span><span class="info-value" id="alertUnacked">—</span></div>
+                    <div class="info-item"><span class="info-label">Danger Events:</span><span class="info-value" id="alertDanger">—</span></div>
+                    <div class="info-item"><span class="info-label">DB Records:</span><span class="info-value" id="dbCrowdRecords">—</span></div>
+                </div>
+            </div>
+
+            <!-- Database Stats & Purge -->
+            <div class="card">
+                <h2>🗄️ Database</h2>
+                <div class="info-grid" id="dbStatsGrid">
+                    <div class="info-item"><span class="info-label">Crowd Records:</span><span class="info-value" id="dbStatCrowd">—</span></div>
+                    <div class="info-item"><span class="info-label">Alert History:</span><span class="info-value" id="dbStatAlerts">—</span></div>
+                    <div class="info-item"><span class="info-label">Notifications:</span><span class="info-value" id="dbStatNotifs">—</span></div>
+                    <div class="info-item"><span class="info-label">Audit Log:</span><span class="info-value" id="dbStatAudit">—</span></div>
+                </div>
+                <div style="margin-top:1rem;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;">
+                    <label style="font-size:.85rem;color:#64748b;">Keep last</label>
+                    <input type="number" id="purgeKeepDays" value="30" min="1" max="365" style="width:70px;padding:.3rem .5rem;border:1px solid #e2e8f0;border-radius:.375rem;">
+                    <label style="font-size:.85rem;color:#64748b;">days</label>
+                    <button onclick="purgeData()" class="btn btn-sm btn-danger">🗑 Purge Old Data</button>
+                    <button onclick="loadDbStats()" class="btn btn-sm btn-secondary">↺ Refresh</button>
+                </div>
+                <div id="purgeStatus" style="display:none;margin-top:.5rem;padding:.4rem .75rem;border-radius:.375rem;font-size:.85rem;"></div>
+            </div>
+
+            <!-- Connection Status -->
+            <div class="card">
+                <h2>🌐 Connection Status</h2>
+                <div class="connection-status">
+                    <div class="status-item"><span>WebSocket:</span><span id="wsStatusDetail" class="status-indicator">Disconnected</span></div>
+                    <div class="status-item"><span>Camera:</span><span id="cameraStatus" class="status-indicator">Unknown</span></div>
+                    <div class="status-item"><span>Database:</span><span id="dbStatus" class="status-indicator connected">Connected</span></div>
+                    <div class="status-item"><span>System Health:</span><span id="sysHealth" class="status-indicator">—</span></div>
+                </div>
+            </div>
+
+            <!-- System Configuration -->
+            <div class="card" style="grid-column: 1 / -1;">
+                <div class="card-header-row">
+                    <h2>⚙️ System Configuration</h2>
+                    <div style="display:flex;gap:.5rem;">
+                        <button onclick="resetConfig()" class="btn btn-sm btn-secondary">↺ Reset</button>
+                        <button onclick="saveConfig()" class="btn btn-sm btn-primary" id="saveConfigBtn">💾 Save Changes</button>
+                    </div>
+                </div>
+                <div id="configSaveStatus" style="display:none;margin-bottom:.75rem;padding:.5rem .75rem;border-radius:.375rem;font-size:.85rem;"></div>
+
+                <div class="config-sections-grid">
+
+                    <!-- Crowd Thresholds -->
+                    <div class="config-section">
+                        <div class="config-section-title">👥 Crowd Thresholds</div>
+                        <div class="config-item">
+                            <label>Low threshold</label>
+                            <input type="number" id="cfg_threshold_low" min="1" max="100">
+                        </div>
+                        <div class="config-item">
+                            <label>Medium threshold</label>
+                            <input type="number" id="cfg_threshold_medium" min="1" max="200">
+                        </div>
+                        <div class="config-item">
+                            <label>High / Alert threshold</label>
+                            <input type="number" id="cfg_threshold_high" min="1" max="500">
+                        </div>
+                    </div>
+
+                    <!-- Detector / Performance -->
+                    <div class="config-section">
+                        <div class="config-section-title">🔍 Detector &amp; Performance</div>
+                        <div class="config-item">
+                            <label>Confidence threshold</label>
+                            <input type="number" id="cfg_confidence" min="0.1" max="1.0" step="0.05">
+                        </div>
+                        <div class="config-item">
+                            <label>Frame skip interval</label>
+                            <input type="number" id="cfg_frame_skip" min="1" max="10">
+                        </div>
+                        <div class="config-item">
+                            <label>Update interval (ms)</label>
+                            <input type="number" id="cfg_update_interval" min="500" max="10000" step="100">
+                        </div>
+                        <div class="config-item">
+                            <label>Chart history limit</label>
+                            <input type="number" id="cfg_chart_history" min="10" max="200">
+                        </div>
+                        <div class="config-item">
+                            <label>Data retention (days)</label>
+                            <input type="number" id="cfg_retention_days" min="1" max="365">
+                        </div>
+                    </div>
+
+                    <!-- Alert Settings -->
+                    <div class="config-section">
+                        <div class="config-section-title">🚨 Alert Settings</div>
+                        <div class="config-item">
+                            <label>Alerts enabled</label>
+                            <input type="checkbox" id="cfg_alert_enabled">
+                        </div>
+                        <div class="config-item">
+                            <label>Alert cooldown (sec)</label>
+                            <input type="number" id="cfg_alert_cooldown" min="5" max="300">
+                        </div>
+                        <div class="config-item">
+                            <label>Email alerts</label>
+                            <input type="checkbox" id="cfg_email_enabled">
+                        </div>
+                        <div class="config-item">
+                            <label>SMTP server</label>
+                            <input type="text" id="cfg_smtp_server" placeholder="smtp.gmail.com" style="width:160px;">
+                        </div>
+                        <div class="config-item">
+                            <label>SMTP port</label>
+                            <input type="number" id="cfg_smtp_port" min="1" max="65535">
+                        </div>
+                        <div class="config-item">
+                            <label>Auto snapshot on alert</label>
+                            <input type="checkbox" id="cfg_auto_snapshot">
+                        </div>
+                        <div class="config-item">
+                            <label>Webhook URL</label>
+                            <input type="text" id="cfg_webhook_url" placeholder="https://hooks.slack.com/..." style="width:160px;">
+                        </div>
+                    </div>
+
+                    <!-- Recording -->
+                    <div class="config-section">
+                        <div class="config-section-title">🎥 Recording</div>
+                        <div class="config-item">
+                            <label>Recording enabled</label>
+                            <input type="checkbox" id="cfg_rec_enabled">
+                        </div>
+                        <div class="config-item">
+                            <label>Recording FPS</label>
+                            <input type="number" id="cfg_rec_fps" min="1" max="60">
+                        </div>
+                    </div>
+
+                    <!-- Privacy -->
+                    <div class="config-section">
+                        <div class="config-section-title">🔒 Privacy Filter</div>
+                        <div class="config-item">
+                            <label>Filter type</label>
+                            <select id="cfg_privacy_type">
+                                <option value="none">None</option>
+                                <option value="blur">Blur</option>
+                                <option value="pixelate">Pixelate</option>
+                                <option value="silhouette">Silhouette</option>
+                            </select>
+                        </div>
+                        <div class="config-item">
+                            <label>Blur strength</label>
+                            <input type="number" id="cfg_blur_strength" min="5" max="101" step="2">
+                        </div>
+                        <div class="config-item">
+                            <label>Pixel size</label>
+                            <input type="number" id="cfg_pixel_size" min="5" max="50">
+                        </div>
+                    </div>
+
+                    <!-- Heatmap & Predictive -->
+                    <div class="config-section">
+                        <div class="config-section-title">🌡️ Heatmap &amp; Predictive</div>
+                        <div class="config-item">
+                            <label>Heatmap enabled</label>
+                            <input type="checkbox" id="cfg_heatmap_enabled">
+                        </div>
+                        <div class="config-item">
+                            <label>Heatmap blend alpha</label>
+                            <input type="number" id="cfg_heatmap_alpha" min="0.1" max="1.0" step="0.05">
+                        </div>
+                        <div class="config-item">
+                            <label>Heatmap update interval (s)</label>
+                            <input type="number" id="cfg_heatmap_interval" min="5" max="300">
+                        </div>
+                        <div class="config-item">
+                            <label>Predictive analytics</label>
+                            <input type="checkbox" id="cfg_predictive_enabled">
+                        </div>
+                        <div class="config-item">
+                            <label>Forecast hours</label>
+                            <input type="number" id="cfg_forecast_hours" min="1" max="24">
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+            <!-- Audit Log -->
+            <div class="card" style="grid-column: 1 / -1;">
+                <div class="card-header-row">
+                    <h2>📋 Audit Log</h2>
+                    <div style="display:flex;gap:.5rem;align-items:center;">
+                        <select id="auditLimitSel" style="padding:.3rem .5rem;border:1px solid #e2e8f0;border-radius:.375rem;font-size:.85rem;">
+                            <option value="50">Last 50</option>
+                            <option value="100" selected>Last 100</option>
+                            <option value="200">Last 200</option>
+                        </select>
+                        <button onclick="loadAuditLog()" class="btn btn-sm btn-secondary">↺ Refresh</button>
+                    </div>
+                </div>
+                <div id="auditLogList" class="audit-log-list" style="max-height:300px;overflow-y:auto;margin-top:.75rem;"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Camera Modal -->
+    <div id="addCameraModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeAddCameraModal()">&times;</span>
+            <h2>Add New Camera</h2>
+            <div class="form-group"><label>Camera ID:</label><input type="number" id="newCameraId" min="0" max="10" value="1"></div>
+            <div class="form-group"><label>Camera Name:</label><input type="text" id="newCameraName" placeholder="e.g., Front Entrance"></div>
+            <div class="form-group"><label>Location:</label><input type="text" id="newCameraLocation" placeholder="e.g., Building A"></div>
+            <div class="modal-buttons">
+                <button onclick="testNewCamera()" class="btn btn-secondary">Test Camera</button>
+                <button onclick="addCamera()" class="btn btn-success">Add Camera</button>
+            </div>
+            <div id="testResult"></div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/system.js') }}"></script>
+    <script>
+    function toggleDarkMode() {
+        document.body.classList.toggle('dark-mode');
+        const btn = document.getElementById('darkModeBtn');
+        const dark = document.body.classList.contains('dark-mode');
+        btn.textContent = dark ? '☀️ Light' : '🌙 Dark';
+        localStorage.setItem('darkMode', dark ? '1' : '0');
+    }
+    if (localStorage.getItem('darkMode') === '1') {
+        document.body.classList.add('dark-mode');
+        document.getElementById('darkModeBtn').textContent = '☀️ Light';
+    }
+    </script>
+</body>
+</html>

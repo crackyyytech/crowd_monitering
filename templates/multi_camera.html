@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-Camera View — Crowd Monitoring</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/multi_camera.css') }}">
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+</head>
+<body>
+    <div class="mc-wrapper">
+        <!-- Sidebar -->
+        <aside class="mc-sidebar">
+            <div class="mc-sidebar-header">
+                <h2>📹 Multi-Camera</h2>
+                <a href="/" class="btn btn-sm btn-secondary">← Back</a>
+            </div>
+
+            <!-- Scan status -->
+            <div class="mc-section mc-scan-section" id="scanSection">
+                <div class="mc-scan-status" id="scanStatus">
+                    <span class="scan-dot" id="scanDot"></span>
+                    <span id="scanLabel">Scanning cameras...</span>
+                </div>
+                <div class="mc-scan-bar-wrap">
+                    <div class="mc-scan-bar" id="scanBar"></div>
+                </div>
+                <button onclick="rescanCameras()" class="btn btn-secondary btn-sm mc-rescan-btn" id="rescanBtn" style="display:none;">
+                    🔄 Re-scan
+                </button>
+            </div>
+
+            <!-- Add camera manually -->
+            <div class="mc-section">
+                <h3>Add Manually</h3>
+                <div class="mc-add-form">
+                    <input type="number" id="addCamId" min="0" max="9" value="0" placeholder="Camera ID">
+                    <input type="text" id="addCamName" placeholder="Label (optional)">
+                    <button onclick="addCamera()" class="btn btn-primary btn-sm">Add</button>
+                </div>
+            </div>
+
+            <!-- Layout selector -->
+            <div class="mc-section">
+                <h3>Layout</h3>
+                <div class="layout-btns">
+                    <button onclick="setLayout(1)" class="layout-btn active" id="layout-1" title="Single">⬛</button>
+                    <button onclick="setLayout(2)" class="layout-btn" id="layout-2" title="2 cameras">⬛⬛</button>
+                    <button onclick="setLayout(4)" class="layout-btn" id="layout-4" title="2×2">⊞</button>
+                    <button onclick="setLayout(6)" class="layout-btn" id="layout-6" title="2×3">⊟</button>
+                    <button onclick="setLayout(9)" class="layout-btn" id="layout-9" title="3×3">⊠</button>
+                </div>
+                <label class="mc-auto-layout-row">
+                    <input type="checkbox" id="autoLayoutToggle" checked>
+                    <span>Auto-fit layout</span>
+                </label>
+            </div>
+
+            <!-- Active cameras list -->
+            <div class="mc-section">
+                <h3>Active Cameras <span class="badge" id="activeBadge">0</span></h3>
+                <div id="activeCameraList"></div>
+            </div>
+
+            <!-- Total stats -->
+            <div class="mc-section">
+                <h3>Total Stats</h3>
+                <div class="mc-total-stats">
+                    <div class="mc-stat">
+                        <div class="mc-stat-label">People</div>
+                        <div class="mc-stat-value" id="totalPeople">0</div>
+                    </div>
+                    <div class="mc-stat">
+                        <div class="mc-stat-label">Cameras</div>
+                        <div class="mc-stat-value" id="totalCameras">0</div>
+                    </div>
+                    <div class="mc-stat">
+                        <div class="mc-stat-label">Alerts</div>
+                        <div class="mc-stat-value alert-count" id="totalAlerts">0</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sound controls -->
+            <div class="mc-section">
+                <h3>🔔 Alert Sounds</h3>
+                <div class="mc-sound-row">
+                    <span>Enable Sounds</span>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="mcSoundToggle" checked onchange="onMcSoundToggle()">
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+                <div class="mc-sound-row" style="margin-top:.6rem;">
+                    <span style="font-size:.75rem;color:#94a3b8;">Volume</span>
+                    <input type="range" id="mcVolumeSlider" min="0" max="100" value="75"
+                           oninput="onMcVolumeChange()" class="mc-volume-slider">
+                    <span id="mcVolumeLabel" style="font-size:.75rem;color:#94a3b8;min-width:2.5rem;text-align:right;">75%</span>
+                </div>
+                <div class="mc-sound-legend">
+                    <div class="mc-legend-title">Tone map (by Camera ID)</div>
+                    <div class="mc-legend-grid" id="soundLegend"></div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main grid -->
+        <main class="mc-main">
+            <!-- Scanning overlay shown on first load -->
+            <div class="mc-scan-overlay" id="scanOverlay">
+                <div class="mc-scan-card">
+                    <div class="mc-scan-radar">
+                        <div class="radar-ring r1"></div>
+                        <div class="radar-ring r2"></div>
+                        <div class="radar-ring r3"></div>
+                        <div class="radar-icon">📷</div>
+                    </div>
+                    <div class="mc-scan-title">Scanning for cameras...</div>
+                    <div class="mc-scan-progress-wrap">
+                        <div class="mc-scan-progress" id="overlayProgress"></div>
+                    </div>
+                    <div class="mc-scan-detail" id="overlayScanDetail">Checking camera 0...</div>
+                </div>
+            </div>
+
+            <div class="mc-grid" id="cameraGrid">
+                <div class="mc-empty" id="emptyState" style="display:none;">
+                    <div class="mc-empty-icon">📷</div>
+                    <p>No cameras found.</p>
+                    <p>Connect a camera and click <strong>Re-scan</strong>, or add one manually.</p>
+                    <button onclick="rescanCameras()" class="btn btn-primary" style="margin-top:1rem;">🔄 Re-scan</button>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Fullscreen overlay -->
+    <div id="fullscreenOverlay" class="fs-overlay" onclick="closeFullscreen()">
+        <div class="fs-content" onclick="event.stopPropagation()">
+            <button class="fs-close" onclick="closeFullscreen()">✕</button>
+            <img id="fsImage" src="" alt="Fullscreen feed">
+            <div class="fs-info" id="fsInfo"></div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/multi_camera.js') }}"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // Tone legend
+            const legend = document.getElementById('soundLegend');
+            if (legend) {
+                const labels = ['Low','Low+','Mid-','Mid','Mid+','High-','High','High+'];
+                CAM_FREQS.forEach((freq, i) => {
+                    const el = document.createElement('div');
+                    el.className = 'mc-legend-item';
+                    el.innerHTML = `<span class="mc-legend-cam">Cam ${i}</span>
+                                    <span class="mc-legend-freq">${freq} Hz</span>
+                                    <span class="mc-legend-range">${labels[i]}</span>`;
+                    legend.appendChild(el);
+                });
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real-Time Crowd Monitoring System</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="header-top">
+                <div>
+                    <h1>🎥 Real-Time Crowd Monitoring</h1>
+                    <p>AI-Powered Density Detection Dashboard</p>
+                </div>
+                <div class="header-status">
+                    <span class="status-pill" id="wsIndicator">● Connecting</span>
+                    <span class="status-pill" id="cameraIndicator">📷 Camera</span>
+                    <span class="status-pill health-ok" id="healthIndicator">✓ Healthy</span>
+                </div>
+            </div>
+            <div class="header-buttons">
+                <button onclick="captureSnapshot()" class="btn btn-capture">📸 Snapshot</button>
+                <a href="/analytics" class="btn btn-analytics">📊 Analytics</a>
+                <a href="/system_dashboard" class="btn btn-system">⚙️ System</a>
+                <a href="/multi_camera" class="btn btn-multicam">📷 Multi-Camera</a>
+                <button onclick="toggleDarkMode()" class="dark-mode-btn" id="darkModeBtn">🌙 Dark</button>
+            </div>
+        </header>
+
+        <div class="dashboard">
+            <div class="video-section">
+                <div class="card">
+                    <div class="card-header-row">
+                        <h2>Live Camera Feed <span class="fps-badge" id="fpsBadge">— FPS</span></h2>
+                        <div class="live-badge">● LIVE</div>
+                    </div>
+                    <img src="{{ url_for('video_feed') }}" alt="Live Feed" class="video-feed" id="liveFeed">
+                    <div class="video-controls">
+                        <button onclick="toggleHeatmap()" class="btn btn-sm btn-secondary" id="heatmapBtn">🌡️ Heatmap Off</button>
+                        <select id="privacySelect" onchange="setPrivacy()" class="select-sm">
+                            <option value="none">No Privacy Filter</option>
+                            <option value="blur">Face Blur</option>
+                            <option value="pixelate">Pixelate</option>
+                            <option value="silhouette">Silhouette</option>
+                        </select>
+                        <button onclick="showRtspModal()" class="btn btn-sm btn-secondary">📡 RTSP</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="stats-section">
+                <div class="card stat-card" id="countCard">
+                    <h3>People Count</h3>
+                    <div class="stat-value" id="peopleCount">0</div>
+                    <div class="stat-sub" id="countTrend">—</div>
+                </div>
+
+                <div class="card stat-card density-card" id="densityCard">
+                    <h3>Density Level</h3>
+                    <div class="stat-value" id="densityLevel">Low</div>
+                    <div class="density-bar-wrap">
+                        <div class="density-bar" id="densityBar"></div>
+                    </div>
+                </div>
+
+                <div class="card stat-card" id="statusCard">
+                    <h3>Status</h3>
+                    <div class="stat-value" id="status">Safe</div>
+                    <div class="stat-sub" id="lastUpdate">—</div>
+                </div>
+
+                <div class="card alert-card" id="alertCard" style="display:none;">
+                    <h3>⚠️ ALERT</h3>
+                    <p id="alertMsg">CROWD LIMIT EXCEEDED</p>
+                    <div class="alert-controls">
+                        <button onclick="dismissAlert()" class="btn btn-sm btn-secondary">✕ Dismiss</button>
+                        <button onclick="toggleAlarmMute()" class="btn btn-sm btn-secondary" id="muteBtn">🔇 Mute</button>
+                    </div>
+                </div>
+
+                <!-- Sound toggle always visible -->
+                <div class="card sound-card">
+                    <div class="sound-row">
+                        <span>🔔 Alert Sound</span>
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="soundToggle" checked onchange="onSoundToggle()">
+                            <span class="toggle-slider"></span>
+                        </label>
+                    </div>
+                    <div class="sound-row" style="margin-top:.5rem;">
+                        <span style="font-size:.8rem;color:#64748b;">Volume</span>
+                        <input type="range" id="volumeSlider" min="0" max="100" value="80"
+                               oninput="onVolumeChange()" style="flex:1;margin-left:.75rem;">
+                        <span id="volumeLabel" style="font-size:.8rem;color:#64748b;min-width:2.5rem;text-align:right;">80%</span>
+                    </div>
+                </div>
+
+                <!-- Zone Counts -->
+                <div class="card zone-counts-widget" id="zoneCountsWidget" style="display:none;">
+                    <h3>📍 Zone Counts</h3>
+                    <div id="zoneCountsBody" class="zone-counts-grid"></div>
+                </div>
+            </div>
+
+            <div class="chart-section">
+                <div class="card">
+                    <div class="card-header-row">
+                        <h2>Real-Time Analytics</h2>
+                        <div class="chart-controls">
+                            <button onclick="clearChart()" class="btn btn-sm btn-secondary">Clear</button>
+                        </div>
+                    </div>
+                    <canvas id="crowdChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+    <!-- RTSP Modal -->
+    <div id="rtspModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="document.getElementById('rtspModal').style.display='none'">&times;</span>
+            <h2>📡 Connect RTSP / IP Camera</h2>
+            <div class="form-group">
+                <label>Stream URL</label>
+                <input type="text" id="rtspUrl" placeholder="rtsp://192.168.1.100:554/stream">
+            </div>
+            <div class="form-group">
+                <label>Name</label>
+                <input type="text" id="rtspName" placeholder="IP Camera 1">
+            </div>
+            <div class="modal-buttons">
+                <button onclick="connectRtsp()" class="btn btn-primary">Connect</button>
+                <button onclick="document.getElementById('rtspModal').style.display='none'" class="btn btn-secondary">Cancel</button>
+            </div>
+        </div>
+    </div>
+    <script>
+    function showRtspModal() { document.getElementById('rtspModal').style.display = 'block'; }
+    function connectRtsp() {
+        const url = document.getElementById('rtspUrl').value.trim();
+        const name = document.getElementById('rtspName').value.trim() || 'RTSP Camera';
+        if (!url) return;
+        fetch('/add_rtsp_camera', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({url, name}),
+        }).then(r => r.json()).then(d => {
+            if (d.success) {
+                showNotification('Connected to ' + name, 'success');
+                document.getElementById('rtspModal').style.display = 'none';
+                document.getElementById('liveFeed').src = '/video_feed?' + Date.now();
+            } else {
+                showNotification('Failed: ' + (d.error || 'Cannot open stream'), 'error');
+            }
+        });
+    }
+    function toggleDarkMode() {
+        document.body.classList.toggle('dark-mode');
+        const btn = document.getElementById('darkModeBtn');
+        const dark = document.body.classList.contains('dark-mode');
+        btn.textContent = dark ? '☀️ Light' : '🌙 Dark';
+        localStorage.setItem('darkMode', dark ? '1' : '0');
+    }
+    if (localStorage.getItem('darkMode') === '1') {
+        document.body.classList.add('dark-mode');
+        document.getElementById('darkModeBtn').textContent = '☀️ Light';
+    }
+    </script>
+</body>
+</html>

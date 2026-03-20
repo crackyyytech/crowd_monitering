@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analytics Dashboard - Crowd Monitoring</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="header-top">
+                <div>
+                    <h1>📊 Advanced Analytics Dashboard</h1>
+                    <p>Historical Data, Insights &amp; Predictions</p>
+                </div>
+                <div class="header-status">
+                    <span class="status-pill" id="lastRefresh">—</span>
+                    <span class="status-pill health-ok" id="dataHealth">● Live</span>
+                </div>
+            </div>
+            <div class="header-buttons">
+                <a href="/" class="btn btn-secondary">← Live Feed</a>
+                <a href="/system_dashboard" class="btn btn-system">⚙️ System</a>
+                <a href="/multi_camera" class="btn btn-multicam">📷 Multi-Camera</a>
+                <button onclick="exportCSV()" class="btn btn-success">📥 CSV</button>
+                <button onclick="exportReport()" class="btn btn-success">📄 HTML</button>
+                <button onclick="exportPDF()" class="btn btn-success">📑 PDF</button>
+                <button onclick="toggleDarkMode()" class="dark-mode-btn" id="darkModeBtn">🌙 Dark</button>
+            </div>
+        </header>
+
+        <!-- Tab bar -->
+        <div class="analytics-tabs">
+            <button class="atab active" onclick="switchTab('overview')">📈 Overview</button>
+            <button class="atab" onclick="switchTab('predictions')">🔮 Predictions</button>
+            <button class="atab" onclick="switchTab('anomalies')">⚠️ Anomalies</button>
+            <button class="atab" onclick="switchTab('alerts')">🚨 Alerts</button>
+            <button class="atab" onclick="switchTab('media')">📸 Media</button>
+            <button class="atab" onclick="switchTab('zones')">🗺️ Zones</button>
+            <button class="atab" onclick="switchTab('audit')">📋 Audit Log</button>
+        </div>
+
+        <!-- ── OVERVIEW TAB ── -->
+        <div id="tab-overview" class="tab-content active">
+            <div class="analytics-grid">
+                <!-- KPI row -->
+                <div class="card stat-summary">
+                    <div class="card-header-row">
+                        <h2>Summary Statistics</h2>
+                        <button onclick="loadAll()" class="btn btn-sm btn-secondary">🔄 Refresh</button>
+                    </div>
+                    <div class="stats-row">
+                        <div class="stat-item"><div class="stat-label">Total Records</div><div class="stat-value" id="totalRecords">—</div></div>
+                        <div class="stat-item"><div class="stat-label">Average Count</div><div class="stat-value" id="avgCount">—</div></div>
+                        <div class="stat-item"><div class="stat-label">Peak Count</div><div class="stat-value" id="maxCount">—</div></div>
+                        <div class="stat-item"><div class="stat-label">Min Count</div><div class="stat-value" id="minCount">—</div></div>
+                        <div class="stat-item"><div class="stat-label">Total Alerts</div><div class="stat-value" id="totalAlerts">—</div></div>
+                        <div class="stat-item"><div class="stat-label">Unacknowledged</div><div class="stat-value" id="unackedAlerts">—</div></div>
+                    </div>
+                </div>
+
+                <!-- Density Distribution -->
+                <div class="card">
+                    <h2>Density Distribution</h2>
+                    <canvas id="densityChart"></canvas>
+                </div>
+
+                <!-- Crowd Trends -->
+                <div class="card">
+                    <h2>Crowd Trends</h2>
+                    <div style="display:flex;gap:.5rem;margin-bottom:.75rem;flex-wrap:wrap;">
+                        <button onclick="loadTrend(50)"  class="btn btn-sm btn-secondary trend-btn active" data-n="50">50 pts</button>
+                        <button onclick="loadTrend(100)" class="btn btn-sm btn-secondary trend-btn" data-n="100">100 pts</button>
+                        <button onclick="loadTrend(200)" class="btn btn-sm btn-secondary trend-btn" data-n="200">200 pts</button>
+                    </div>
+                    <canvas id="trendChart"></canvas>
+                </div>
+
+                <!-- Daily Summary -->
+                <div class="card">
+                    <div class="card-header-row">
+                        <h2>📅 Daily Summary</h2>
+                        <select id="dailyDays" onchange="loadDailySummary()" class="select-sm">
+                            <option value="7">7 days</option>
+                            <option value="14">14 days</option>
+                            <option value="30">30 days</option>
+                        </select>
+                    </div>
+                    <canvas id="dailyChart"></canvas>
+                </div>
+
+                <!-- Hourly heatmap -->
+                <div class="card">
+                    <h2>⏰ Hourly Activity</h2>
+                    <canvas id="hourlyChart"></canvas>
+                </div>
+
+                <!-- DB Stats -->
+                <div class="card">
+                    <div class="card-header-row">
+                        <h2>🗄️ Database</h2>
+                        <button onclick="purgeData()" class="btn btn-sm btn-danger">🗑 Purge Old</button>
+                    </div>
+                    <div id="dbStatsPanel" class="info-grid"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── ANOMALIES TAB ── -->
+        <div id="tab-anomalies" class="tab-content">
+            <div class="analytics-grid">
+                <div class="card" style="grid-column:1/-1;">
+                    <div class="card-header-row">
+                        <h2>⚠️ Anomaly Detection</h2>
+                        <button onclick="loadAnomalies()" class="btn btn-sm btn-secondary">🔄 Refresh</button>
+                    </div>
+                    <p style="color:var(--text-secondary);font-size:.85rem;margin-bottom:.75rem;">
+                        Records where crowd count deviates significantly from the recent average (Z-score &gt; 2.5).
+                    </p>
+                    <div id="anomalyList"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── PREDICTIONS TAB ── -->
+        <div id="tab-predictions" class="tab-content">
+            <div class="analytics-grid">
+                <div class="card">
+                    <h2>🔮 Next-Hour Forecast</h2>
+                    <div id="predictivePanel">
+                        <div class="prediction-item"><strong>Predicted Count:</strong> <span id="predictedCount">—</span> people</div>
+                        <div class="prediction-item"><strong>Trend:</strong> <span id="trendDirection">—</span></div>
+                        <div class="prediction-item"><strong>Confidence:</strong> <span id="confidence">—</span></div>
+                        <div class="prediction-item"><strong>Current Avg:</strong> <span id="avgTrend">—</span></div>
+                        <div class="prediction-item"><strong>Volatility:</strong> <span id="volatility">—</span></div>
+                        <div class="prediction-item"><strong>Recent Change:</strong> <span id="recentChange">—</span></div>
+                    </div>
+                </div>
+                <div class="card">
+                    <h2>⏰ Peak Hours Analysis</h2>
+                    <div id="peakHoursPanel">
+                        <h4>Busiest Times:</h4>
+                        <div id="peakHoursList"></div>
+                        <h4>Quietest Times:</h4>
+                        <div id="quietHoursList"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── ALERTS TAB ── -->
+        <div id="tab-alerts" class="tab-content">
+            <div class="analytics-grid">
+                <div class="card stat-summary">
+                    <h2>Alert Summary</h2>
+                    <div class="stats-row">
+                        <div class="stat-item"><div class="stat-label">Total Alerts</div><div class="stat-value" id="alertTotal">—</div></div>
+                        <div class="stat-item"><div class="stat-label">Unacknowledged</div><div class="stat-value" id="alertUnacked">—</div></div>
+                        <div class="stat-item"><div class="stat-label">Danger Events</div><div class="stat-value" id="alertDanger">—</div></div>
+                    </div>
+                </div>
+                <div class="card" style="grid-column:1/-1;">
+                    <div class="card-header-row">
+                        <h2>🚨 Alert History</h2>
+                        <button onclick="loadAlertHistory()" class="btn btn-sm btn-secondary">🔄 Refresh</button>
+                    </div>
+                    <div id="alertHistory" class="alert-list"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── MEDIA TAB ── -->
+        <div id="tab-media" class="tab-content">
+            <div class="analytics-grid">
+                <div class="card">
+                    <div class="card-header-row">
+                        <h2>📸 Snapshots</h2>
+                        <button onclick="deleteAllSnapshots()" class="btn btn-sm btn-danger">🗑 Delete All</button>
+                    </div>
+                    <div id="snapshotGallery" class="snapshot-gallery"></div>
+                </div>
+                <div class="card">
+                    <div class="card-header-row">
+                        <h2>🌡️ Heatmap Gallery</h2>
+                        <div style="display:flex;gap:.5rem;">
+                            <button onclick="saveHeatmap()" class="btn btn-sm btn-primary">💾 Save</button>
+                            <button onclick="resetHeatmap()" class="btn btn-sm btn-secondary">↺ Reset</button>
+                        </div>
+                    </div>
+                    <div id="heatmapGallery" class="snapshot-gallery"></div>
+                </div>
+                <div class="card">
+                    <h2>🔒 Privacy Controls</h2>
+                    <div class="config-panel">
+                        <div class="config-item">
+                            <label>Privacy Filter:</label>
+                            <select id="privacyFilter" onchange="togglePrivacy()">
+                                <option value="none">None</option>
+                                <option value="blur">Face Blur</option>
+                                <option value="pixelate">Pixelate</option>
+                                <option value="silhouette">Silhouette</option>
+                            </select>
+                        </div>
+                        <div class="config-item">
+                            <label>Heatmap Overlay:</label>
+                            <input type="checkbox" id="heatmapEnabled" onchange="toggleHeatmap()">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── ZONES TAB ── -->
+        <div id="tab-zones" class="tab-content">
+            <div class="analytics-grid">
+                <div class="card" style="grid-column:1/-1;">
+                    <div class="card-header-row">
+                        <h2>🗺️ Zone Editor</h2>
+                        <div style="display:flex;gap:.5rem;flex-wrap:wrap;">
+                            <button onclick="addZone()" class="btn btn-sm btn-primary">➕ Add Zone</button>
+                            <button onclick="clearZones()" class="btn btn-sm btn-secondary">✕ Clear All</button>
+                            <button onclick="saveZones()" class="btn btn-sm btn-success">💾 Save Zones</button>
+                        </div>
+                    </div>
+                    <p style="color:#64748b;font-size:.85rem;margin-bottom:.75rem;">
+                        Define monitoring zones. Each zone tracks people count independently.
+                    </p>
+                    <div id="zoneList" class="zone-list"></div>
+                    <div id="zoneCounts" class="zone-counts-grid" style="margin-top:1rem;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── AUDIT LOG TAB ── -->
+        <div id="tab-audit" class="tab-content">
+            <div class="analytics-grid">
+                <div class="card" style="grid-column:1/-1;">
+                    <div class="card-header-row">
+                        <h2>📋 Audit Log</h2>
+                        <button onclick="loadAuditLog()" class="btn btn-sm btn-secondary">🔄 Refresh</button>
+                    </div>
+                    <div id="auditLog" class="audit-log-list"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/analytics.js') }}"></script>
+    <script>
+    function toggleDarkMode() {
+        document.body.classList.toggle('dark-mode');
+        const btn = document.getElementById('darkModeBtn');
+        const dark = document.body.classList.contains('dark-mode');
+        btn.textContent = dark ? '☀️ Light' : '🌙 Dark';
+        localStorage.setItem('darkMode', dark ? '1' : '0');
+    }
+    if (localStorage.getItem('darkMode') === '1') {
+        document.body.classList.add('dark-mode');
+        document.getElementById('darkModeBtn').textContent = '☀️ Light';
+    }
+    </script>
+</body>
+</html>
